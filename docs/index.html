@@ -294,6 +294,12 @@ form.stack, .ownform { display: grid; gap: 10px; }
 .demo.cal { margin: 0; }
 .demo.fridge { box-shadow: 6px 6px 0 var(--pist); }
 .demo.grid { max-width: 320px; }
+.tnote { display: grid; grid-template-columns: 38px 1fr; gap: 10px; align-items: start; max-width: 330px; padding: 12px 14px; background: var(--cream); border: 1.5px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); font-size: 14px; line-height: 1.35; }
+.tnote img { width: 38px; height: 38px; }
+.tnote > span { display: grid; gap: 2px; }
+.tnote .top { display: flex; justify-content: space-between; font-size: 12px; }
+.tnote .top b { font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.tnote .top small { color: var(--muted); }
 /* Household setup */
 form.setup { display: grid; gap: 18px; }
 form.setup section { display: grid; gap: 8px; }
@@ -1405,6 +1411,7 @@ function tourDemo(kind) {
   if (kind === "fridge") return `<div class="demo fridge"><section class="shelf drawer"><div class="sh k"><span>Crisper drawer · produce</span><span>3</span></div>
     <div class="item got"><span class="box">${ICON.tick}</span><span class="nm">cilantro</span><small>Mon, Tue</small></div><div class="item"><span class="box"></span><span class="nm">baby spinach</span><small>Thu</small></div><div class="item"><span class="box"></span><span class="nm">limes</span><small>Tue</small></div></section></div>`;
   if (kind === "tin") return `<div class="demo grid">${[["corn", "Elote Pasta", "Mexican · 25 min"], ["eggplant", "Baingan Bharta", "Indian · 40 min"]].map(([a, n, m]) => `<div class="rtile"><span class="ph">${art(a)}</span><span class="nm">${n}</span><span class="mt">${m}</span></div>`).join("")}</div>`;
+  if (kind === "notify") return `<div class="demo tnote"><img src="icon-192.png" alt="" aria-hidden="true"><span><span class="top"><b>Pax</b><small>Sun 5:42 PM</small></span><b>Pick next week's dinners</b><span>Monday and Wednesday's dinners by 9pm tonight.</span></span></div>`;
   return `<div class="demo trio">${art("tomato")}${art("noodles")}${art("chili")}</div>`;
 }
 const TOUR = [
@@ -1412,7 +1419,7 @@ const TOUR = [
     text: "Pax plans your weeknight dinners around who's cooking and what everyone eats. You pick what sounds good; Pax handles the week, the recipes and the grocery list." },
   { kicker: "Pick", title: "Swipe your dinners", demo: "deck",
     text: "Every week has a deck of dishes for the nights you cook. Scroll to a week and tap Pick. Swipe right to heart a dish, left for not this week. Heart one for each night you cook, then put them on your nights.",
-    small: "You can pick up to four weeks ahead. Picks close at 9pm the Sunday before a week; anything still open gets Pax's top picks. Turn on notifications in Household for a Sunday nudge." },
+    small: "You can pick up to four weeks ahead. Picks close at 9pm the Sunday before a week; anything still open gets Pax's top picks." },
   { kicker: "Cook", title: "Your week", demo: "week",
     text: "Tap a night for the recipe and what goes in it. Swap to a backup, hand the night to someone else, or mark it Ordering in or Eating out.",
     small: "Make my own puts anything you like on a night; the pencil edits what's there." },
@@ -1422,24 +1429,44 @@ const TOUR = [
   { kicker: "Save", title: "The recipe tin", demo: "tin",
     text: "Heart any dinner to keep it in the tin. Found something on TikTok, Instagram or a recipe site? Share it to Pax with the Add to Pax shortcut and put it on a night.",
     small: "Set up the shortcut from Household, at the bottom of the week." },
+  { kicker: "Remind me", title: "Get a Sunday nudge", demo: "notify", push: true,
+    text: "Turn on notifications and Pax tells you on Sunday evening if next week's dinners aren't picked yet. That's the only thing it sends." },
 ];
+// The notifications screen needs a household, so a tour opened from the welcome screen skips it.
+const tourSteps = () => TOUR.filter(t => !(t.push && S.tour && S.tour.after === "welcome"));
 function renderTour() {
-  const i = S.tour.i, t = TOUR[i], last = i === TOUR.length - 1;
+  const steps = tourSteps(), i = Math.min(S.tour.i, steps.length - 1), t = steps[i], last = i === steps.length - 1;
   document.body.classList.add("out");
   const mast = document.getElementById("mast"), v = document.getElementById("view");
   mast.hidden = true; mast.innerHTML = ""; v.className = "";
   v.innerHTML = `<section class="tour" aria-label="How Pax works">
-    <div class="line"><span class="k">${esc(t.kicker)} · ${i + 1} / ${TOUR.length}</span>${last ? "<span></span>" : `<button class="textlink" data-act="tourdone">Skip</button>`}</div>
+    <div class="line"><span class="k">${esc(t.kicker)} · ${i + 1} / ${steps.length}</span>${last ? "<span></span>" : `<button class="textlink" data-act="tourdone">Skip</button>`}</div>
     <div class="stage">${tourDemo(t.demo)}</div>
     <h1>${esc(t.title)}</h1><p class="lede">${esc(t.text)}</p>${t.small ? `<p class="say small">${esc(t.small)}</p>` : ""}
-    <div class="dots" aria-hidden="true">${TOUR.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
-    <div class="actions2">${last ? `<button class="primary" data-act="tourdone">${S.tour.after === "welcome" ? "Got it" : "Start picking"} ${ICON.arrow}</button>` : `<button class="primary" data-act="tournext">Next ${ICON.arrow}</button>`}
-      ${i ? `<button class="ghost" data-act="tourback">Back</button>` : ""}</div></section>`;
+    <div class="dots" aria-hidden="true">${steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
+    <div class="actions2" id="tour-actions">${t.push ? `<p class="say small">Checking this phone…</p>` : last ? `<button class="primary" data-act="tourdone">${S.tour.after === "welcome" ? "Got it" : "Start picking"} ${ICON.arrow}</button>` : `<button class="primary" data-act="tournext">Next ${ICON.arrow}</button>`}
+      ${i && !t.push ? `<button class="ghost" data-act="tourback">Back</button>` : ""}</div></section>`;
   scrollTo(0, 0);
+  if (t.push) fillTourPush();
+}
+// The last screen: turn notifications on right there, or say why this phone can't yet.
+async function fillTourPush() {
+  const el = document.getElementById("tour-actions"); if (!el) return;
+  let st; try { st = await pushState(); } catch (e) { st = { state: "error" }; }
+  const done = label => `<button class="primary" data-act="tourdone">${label} ${ICON.arrow}</button>`;
+  const back = `<button class="ghost" data-act="tourback">Back</button>`;
+  el.innerHTML = {
+    off: `<button class="primary" data-act="pushon">Turn on notifications ${ICON.arrow}</button><button class="ghost" data-act="tourdone">Not now</button>`,
+    on: `<p class="say small">Notifications are on for this phone.</p>${done("Start picking")}`,
+    homescreen: `<p class="say small">On an iPhone this works in Pax opened from your home screen: in Safari, tap Share, then Add to Home Screen. You can turn it on later in Household.</p>${done("Start picking")}${back}`,
+    blocked: `<p class="say small">Notifications are blocked for Pax. Turn them on in Settings, Notifications, Pax, any time.</p>${done("Start picking")}${back}`,
+    unsupported: `<p class="say small">This browser can't show Pax notifications.</p>${done("Start picking")}${back}`,
+    error: `<p class="say small">Couldn't check notifications. You can turn them on later in Household.</p>${done("Start picking")}${back}`,
+  }[st.state];
 }
 function showTour(after) { S.tour = { i: 0, after }; renderTour(); }
 handlers.tour = d => showTour(d.v || "household");
-handlers.tournext = () => { S.tour.i = Math.min(S.tour.i + 1, TOUR.length - 1); renderTour(); };
+handlers.tournext = () => { S.tour.i = Math.min(S.tour.i + 1, tourSteps().length - 1); renderTour(); };
 handlers.tourback = () => { S.tour.i = Math.max(S.tour.i - 1, 0); renderTour(); };
 handlers.tourdone = () => {
   const after = S.tour.after; S.tour = null; store("local", "pax-tour-done", "1");
@@ -1494,19 +1521,20 @@ handlers.pushon = async () => {
   try {
     // iOS only asks if this runs straight from the tap, so it comes first.
     const perm = await Notification.requestPermission();
-    if (perm !== "granted") { toast("Notifications weren't allowed."); return fillPushBox(); }
+    if (perm !== "granted") { toast("Notifications weren't allowed."); return pushRefresh(); }
     const reg = await navigator.serviceWorker.ready;
     const { publicKey } = await callPush({ job: "key" });
     let sub = await reg.pushManager.getSubscription();
     const key = sub && sub.options && sub.options.applicationServerKey;
     if (sub && key && btoa(String.fromCharCode(...new Uint8Array(key))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") !== publicKey) { await sub.unsubscribe(); sub = null; }
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
-    const { error } = await sb.rpc("save_push_subscription", { p_person: myKey(), p_subscription: sub.toJSON() });
+    const { error } = await sb.rpc("save_push_subscription", { p_person: myKey() || norm(store("local", "pax-me")), p_subscription: sub.toJSON() });
     if (error) throw error;
     toast("Notifications are on.");
   } catch (e) { console.error(e); toast("Couldn't turn them on: " + (e.message || e)); }
-  fillPushBox();
+  pushRefresh();
 };
+const pushRefresh = () => S.tour ? fillTourPush() : fillPushBox();
 // Someone else picked up this phone: point its notifications at them.
 async function pushFollowsPerson(person) {
   try {
