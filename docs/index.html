@@ -606,7 +606,7 @@ function renderWeekView() {
   if (!S.weekId) return [mast, noWeek() + whoami()];
   return [mast, renderWeek() + whoami()];
 }
-const whoami = () => `<p class="whoami">${esc(S.myName || "")}'s phone · <button data-act="signout">Not you? Switch</button> · <button data-act="household">${esc((S.household || {}).name || "Household")}</button></p>`;
+const whoami = () => `<p class="whoami">${esc(S.myName || "")}'s phone · <button data-act="signout">Not you? Switch</button> · <button data-act="household">${esc(hhName() || "Household")}</button></p>`;
 
 // Nights off are ink tiles with one icon each, so they read as "not cooking" at a glance.
 const OFF_ICON = {
@@ -1265,6 +1265,8 @@ function applyProfile(p) {
   const cooks = S.people.filter(x => x.cooks !== false).map(x => x.key);
   cooks.forEach((k, i) => { if (cooks.length > 1) OTHER[k] = cooks[(i + 1) % cooks.length]; });
 }
+// The household's name as they last set it (Edit the household saves it in the profile).
+const hhName = () => (S.profile && S.profile.name) || (S.household || {}).name || "";
 const personClass = key => "p-" + (((S.people || []).find(x => x.key === key) || { idx: 2 }).idx % 3);
 
 function outScreen(title, body, dateline = "Dinners at home") {
@@ -1354,7 +1356,7 @@ function renderInvite() {
 function renderHousehold() {
   const h = S.household || {};
   const link = inviteLink(h.invite_code || "");
-  outScreen(h.name || "Household", `<div class="signin">
+  outScreen(hhName() || "Household", `<div class="signin">
     <div class="btns"><button class="ghost" data-act="hhclose">${ICON.left} Back</button><button class="ghost" data-act="tour" data-v="household">How Pax works</button></div>
     <section><div class="k">Who's eating</div><div class="list">${(S.people || []).map(x => `<div class="rec"><div class="t"><b>${esc(x.name)}</b><small>${esc([x.cooks !== false ? "Cooks" : "Doesn't cook", x.diet || "Eats everything"].join(" · "))}</small></div></div>`).join("")}</div>
       <button class="ghost" data-act="setupedit">Edit the household</button></section>
@@ -1374,7 +1376,7 @@ function renderHousehold() {
         <li>Add <b>Show Notification</b>: "Saved to Pax: Selected Item".</li>
       </ol></details>
       <p class="say small">To use it: Share → (More, or Share to…) → Add to Pax → pick a night. It lands on the next one of that night and replaces what was planned; the plan stays under Swap.</p></section>
-    <section><div class="k">This phone</div><p class="say small">${esc(S.myName || "Someone")}'s phone, in ${esc(h.name || "this household")}.</p>
+    <section><div class="k">This phone</div><p class="say small">${esc(S.myName || "Someone")}'s phone, in ${esc(hhName() || "this household")}.</p>
       <div class="btns"><button class="ghost" data-act="signout">I'm someone else</button><button class="ghost danger" data-act="leave">Leave this household</button></div></section></div>`, "Household");
 }
 
@@ -1446,7 +1448,7 @@ handlers.done = () => start();
 handlers.copy = async d => { try { await navigator.clipboard.writeText(d.v); toast("Copied."); } catch (_) { toast("Couldn't copy. Press and hold the text instead."); } };
 handlers.share = async () => {
   const url = inviteLink((S.household || {}).invite_code);
-  if (navigator.share) { try { await navigator.share({ title: "Pax", text: `Join ${(S.household || {}).name || "our household"} on Pax:`, url }); } catch (_) {} }
+  if (navigator.share) { try { await navigator.share({ title: "Pax", text: `Join ${hhName() || "our household"} on Pax:`, url }); } catch (_) {} }
   else handlers.copy({ v: url });
 };
 handlers.newlink = async () => {
@@ -1456,7 +1458,7 @@ handlers.newlink = async () => {
   S.household = { ...S.household, invite_code: data }; renderHousehold(); toast("New link made.");
 };
 handlers.leave = async () => {
-  if (!confirm(`Take this phone out of ${(S.household || {}).name || "this household"}? You can come back with the invite link.`)) return;
+  if (!confirm(`Take this phone out of ${hhName() || "this household"}? You can come back with the invite link.`)) return;
   await sb.rpc("leave_household"); store("local", "pax-me", ""); location.reload();
 };
 
