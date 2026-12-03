@@ -32,6 +32,18 @@ Pax is for a few households, each walled off from the others. There are no passw
 - A new phone, or clearing Safari's data, means opening the invite link again.
 - Everything from before households is Prithvi & Nihal's household. `households.sql` prints its invite code and Shortcut token at the end.
 
+## Notifications
+
+Pax sends its own notifications (Web Push), straight from Supabase. Every Sunday at 5:42pm New York time, anyone who hasn't finished picking next week's dinners gets a nudge. Nothing goes through Claude or a laptop.
+
+One-time setup:
+
+1. In Supabase's SQL Editor, run `supabase/push.sql`. It turns on Supabase's timer (`pg_cron`, `pg_net`), adds the table of phones and schedules the Sunday reminder.
+2. Edge Functions → **Deploy a new function** → **Via editor**. Name it `pax-push`, paste in `supabase/functions/pax-push/index.ts` and deploy. Then in the function's **Details**, turn **Enforce JWT verification** off (the timer has no user to sign in as; the function checks every caller itself).
+3. On each phone, in Pax opened from the home screen: Household → **Turn on notifications** → Allow → **Send me a test**.
+
+The function makes its own signing keys the first time it runs and keeps them in `pax_secrets`, so there's no key to copy anywhere. A phone that turns notifications off, or whose push address expires, is forgotten after the next send. When someone else picks up a phone ("I'm someone else"), its notifications follow them.
+
 ## Add to Pax from TikTok or Instagram
 
 Each person builds this Shortcut on their iPhone (Shortcuts app → +):

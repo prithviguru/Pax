@@ -1388,8 +1388,10 @@ function renderHousehold() {
         <li>Add <b>Show Notification</b>: "Saved to Pax: Selected Item".</li>
       </ol></details>
       <p class="say small">To use it: Share → (More, or Share to…) → Add to Pax → pick a night. It lands on the next one of that night and replaces what was planned; the plan stays under Swap.</p></section>
+    <section id="push-box"><div class="k">Notifications</div><p class="say small">Checking this phone…</p></section>
     <section><div class="k">This phone</div><p class="say small">${esc(S.myName || "Someone")}'s phone, in ${esc(hhName() || "this household")}.</p>
       <div class="btns"><button class="ghost" data-act="signout">I'm someone else</button><button class="ghost danger" data-act="leave">Leave this household</button></div></section></div>`, "Household");
+  fillPushBox();
 }
 
 // How Pax works: five screens, each with a small live-looking piece of the app. Shown once per phone
@@ -1410,7 +1412,7 @@ const TOUR = [
     text: "Pax plans your weeknight dinners around who's cooking and what everyone eats. You pick what sounds good; Pax handles the week, the recipes and the grocery list." },
   { kicker: "Pick", title: "Swipe your dinners", demo: "deck",
     text: "Every week has a deck of dishes for the nights you cook. Scroll to a week and tap Pick. Swipe right to heart a dish, left for not this week. Heart one for each night you cook, then put them on your nights.",
-    small: "You can pick up to four weeks ahead. Picks close at 9pm the Sunday before a week; anything still open gets Pax's top picks, so no night is left blank." },
+    small: "You can pick up to four weeks ahead. Picks close at 9pm the Sunday before a week; anything still open gets Pax's top picks. Turn on notifications in Household for a Sunday nudge." },
   { kicker: "Cook", title: "Your week", demo: "week",
     text: "Tap a night for the recipe and what goes in it. Swap to a backup, hand the night to someone else, or mark it Ordering in or Eating out.",
     small: "Make my own puts anything you like on a night; the pencil edits what's there." },
@@ -1446,7 +1448,87 @@ handlers.tourdone = () => {
   start();
 };
 
-handlers.iam = d => { store("local", "pax-me", d.v); if (!store("local", "pax-tour-done")) return showTour("start"); start(); };
+/* ---------- notifications ---------- */
+// Pax's own notifications (Web Push), sent by Supabase's pax-push function. On an iPhone they only work in
+// Pax opened from the home screen (iOS 16.4 or later); the phone asks once, and its push address is saved
+// for whoever's holding it, so the Sunday reminder reaches the right person.
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+const inHomeScreenApp = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+async function callPush(body) {
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(`${window.PAX_CONFIG.url}/functions/v1/pax-push`, { method: "POST",
+    headers: { "Content-Type": "application/json", apikey: window.PAX_CONFIG.anonKey, Authorization: `Bearer ${session ? session.access_token : ""}` },
+    body: JSON.stringify(body) });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(out.error || `Pax's notification service answered ${r.status}`);
+  return out;
+}
+const b64ToBytes = s => { const b = atob((s + "=".repeat((4 - s.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function pushState() {
+  if (isIOS() && !inHomeScreenApp()) return { state: "homescreen" };
+  if (!pushSupported()) return { state: "unsupported" };
+  if (Notification.permission === "denied") return { state: "blocked" };
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (!sub || Notification.permission !== "granted") return { state: "off" };
+  const { data } = await sb.rpc("push_status", { p_endpoint: sub.endpoint });
+  return data ? { state: "on", person: data.person, sub } : { state: "off", sub };
+}
+async function fillPushBox() {
+  const box = document.getElementById("push-box"); if (!box) return;
+  let st; try { st = await pushState(); } catch (e) { st = { state: "error", error: e.message }; }
+  S.pushOn = st.state === "on";
+  const who = esc(S.myName || "you");
+  const body = {
+    homescreen: `<p class="say small">On an iPhone, notifications work in Pax opened from your home screen. In Safari, tap Share, then Add to Home Screen, open Pax from there and turn them on.</p>`,
+    unsupported: `<p class="say small">This browser can't show Pax notifications.</p>`,
+    blocked: `<p class="say small">Notifications are blocked for Pax on this phone. Turn them on in Settings, Notifications, Pax, then come back here.</p>`,
+    error: `<p class="say small">Couldn't check notifications: ${esc(st.error || "")}</p>`,
+    off: `<p class="say small">Get a nudge on Sunday evening if next week's dinners aren't picked yet.</p><div class="btns"><button class="primary" data-act="pushon">Turn on notifications ${ICON.arrow}</button></div>`,
+    on: `<p class="say small">On for ${st.person && COOK[st.person] ? esc(COOK[st.person]) : who} on this phone: a nudge on Sunday at 5:42pm if next week isn't picked.</p><div class="btns"><button class="ghost" data-act="pushtest">Send me a test</button><button class="ghost" data-act="pushoff">Turn off</button></div>`,
+  }[st.state];
+  box.innerHTML = `<div class="k">Notifications</div>${body}`;
+}
+handlers.pushon = async () => {
+  try {
+    // iOS only asks if this runs straight from the tap, so it comes first.
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") { toast("Notifications weren't allowed."); return fillPushBox(); }
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await callPush({ job: "key" });
+    let sub = await reg.pushManager.getSubscription();
+    const key = sub && sub.options && sub.options.applicationServerKey;
+    if (sub && key && btoa(String.fromCharCode(...new Uint8Array(key))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") !== publicKey) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
+    const { error } = await sb.rpc("save_push_subscription", { p_person: myKey(), p_subscription: sub.toJSON() });
+    if (error) throw error;
+    toast("Notifications are on.");
+  } catch (e) { console.error(e); toast("Couldn't turn them on: " + (e.message || e)); }
+  fillPushBox();
+};
+// Someone else picked up this phone: point its notifications at them.
+async function pushFollowsPerson(person) {
+  try {
+    if (!pushSupported() || Notification.permission !== "granted") return;
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) await sb.rpc("save_push_subscription", { p_person: person, p_subscription: sub.toJSON() });
+  } catch (_) { /* best effort */ }
+}
+handlers.pushtest = async () => {
+  try { const { sent } = await callPush({ job: "test", person: myKey() }); toast(sent ? "Sent. It should arrive in a few seconds." : "Nothing to send to. Turn notifications off and on again."); }
+  catch (e) { toast("Couldn't send a test: " + (e.message || e)); }
+};
+handlers.pushoff = async () => {
+  try {
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    if (sub) { await sb.rpc("remove_push_subscription", { p_endpoint: sub.endpoint }); await sub.unsubscribe(); }
+    toast("Notifications are off on this phone.");
+  } catch (e) { toast("Couldn't turn them off: " + (e.message || e)); }
+  fillPushBox();
+};
+
+handlers.iam = d => { store("local", "pax-me", d.v); pushFollowsPerson(norm(d.v)); if (!store("local", "pax-tour-done")) return showTour("start"); start(); };
 handlers.signout = () => { store("local", "pax-me", ""); location.reload(); };
 handlers.welcome = () => renderWelcome();
 handlers.setup = () => { S.setup = { people: [{ name: "", cooks: true }, { name: "", cooks: true }], taste: { cuisines: [], spice: "Medium" }, week: {} }; renderSetup(); };
