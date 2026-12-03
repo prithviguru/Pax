@@ -1251,6 +1251,18 @@ const sb = window.supabase && window.PAX_CONFIG && !/YOUR_/.test(window.PAX_CONF
   : null;
 const APP_URL = location.origin + location.pathname;
 const inviteLink = code => `${APP_URL}#join=${code}`;
+// What the Share button sends: how to set Pax up, in the order that works on an iPhone. The home-screen
+// app keeps its own storage, so it has to be installed first and the link pasted inside it.
+const inviteMessage = () => `Join ${hhName() || "our household"} on Pax, our dinners app.
+
+On an iPhone:
+1. Open ${APP_URL} in Safari, tap Share, then Add to Home Screen.
+2. Open Pax from your home screen.
+3. Copy this invite link, paste it into "Paste an invite link" and tap Join:
+${inviteLink((S.household || {}).invite_code)}
+4. Tap your name. A quick tour shows you how it works.
+
+On anything else, just open the invite link.`;
 const shortcutUrl = () => `${window.PAX_CONFIG.url}/rest/v1/rpc/add_to_pax?apikey=${window.PAX_CONFIG.anonKey}`;
 const CUISINES = ["Indian", "Indo-Chinese", "Chinese", "Thai", "Korean", "Japanese", "Vietnamese", "Italian", "Mexican", "Mediterranean", "Middle Eastern", "American"];
 const SPICE = ["Mild", "Medium", "Hot"];
@@ -1447,9 +1459,9 @@ handlers.hhclose = () => { document.body.classList.remove("out"); render(); scro
 handlers.done = () => start();
 handlers.copy = async d => { try { await navigator.clipboard.writeText(d.v); toast("Copied."); } catch (_) { toast("Couldn't copy. Press and hold the text instead."); } };
 handlers.share = async () => {
-  const url = inviteLink((S.household || {}).invite_code);
-  if (navigator.share) { try { await navigator.share({ title: "Pax", text: `Join ${hhName() || "our household"} on Pax:`, url }); } catch (_) {} }
-  else handlers.copy({ v: url });
+  const text = inviteMessage();
+  if (navigator.share) { try { await navigator.share({ title: "Pax", text }); } catch (_) {} }
+  else handlers.copy({ v: text });
 };
 handlers.newlink = async () => {
   if (!confirm("Make a new invite link? The old one will stop working.")) return;
