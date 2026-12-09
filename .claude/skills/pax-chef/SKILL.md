@@ -70,7 +70,7 @@ python3 tools/paxdb.py merge requests/<id> patch.json   # close a request
 Everything either of them changes in the app is there the moment they change it:
 
 - `weeks` - past plans. The last 4 weeks' options are off limits for picks.
-- `weeks/<week>/nights` - what they actually did each night: `current` (the option they swapped to), `rejected` (option ids), `boxPick`, `cook`, `flag` ("order", "out", or "cook" to override a planned night out).
+- `weeks/<week>/nights` - what they actually did each night: `current` (the option they swapped to), `rejected` (option ids), `boxPick`, `cook`, `flag` ("order", "out", or "cook" to override a planned night out). Also `extras`: starters, sides and desserts they added next to the main dish (`course`, `dish`, `ingredients`); keep them and put their ingredients in that week's `shelves`. A night they moved to another day carries `flag`, `boxPick` (with `movedFrom`), `cook`, `extras` and, for nights out, `label` and `note`; treat it like any night they changed and leave it be.
 - `rejects` - dishes either of them rejected. Never suggest one again.
 - `box` - their recipe tin (saved favorites, shown as index cards in the Recipes tab). These can come from any site, not just the approved sources, because they chose them. Treat them like any other recipe, but they make good backups, and give each one a `cuisine` so it lands behind the right divider.
 - `requests` with `status` "open" - nights where they ran out of options and asked for more.

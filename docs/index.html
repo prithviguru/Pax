@@ -266,6 +266,17 @@ form.stack, .ownform { display: grid; gap: 10px; }
 .howto { margin: 0; padding: 0 14px 14px 32px; display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
 .howto .linkbox { margin: 6px 0; font-size: 12px; }
 .howto .ghost { margin-bottom: 6px; }
+/* Moving days and extra dishes */
+.cal .day { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.day.lifting { opacity: .3; }
+.day.drop-target { outline: 2px dashed var(--ink); outline-offset: -2px; background: var(--cream); }
+.drag-ghost { position: fixed; z-index: 60; pointer-events: none; margin: 0; opacity: 1; background: var(--paper); border: 2px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); transform: rotate(-1.5deg); padding: 8px 10px; }
+body.dragging { overflow: hidden; touch-action: none; }
+.day .meta.plus { color: var(--ink); }
+.extras { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--hair); }
+.extras .rec .k { display: block; color: var(--muted); font-size: 10px; margin-bottom: 2px; }
+.extras .sq { width: 36px; height: 36px; flex: none; }
+.movebox { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--hair); }
 /* How Pax works */
 .tour { min-height: 100svh; display: flex; flex-direction: column; gap: 12px; padding: calc(20px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); }
 .tour .line { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--ink); padding-bottom: 8px; }
@@ -412,7 +423,8 @@ function nightView(slot) {
   else current = opts.find(o => o.id === st.current) || opts[0] || null;
   const backups = opts.filter(o => !current || o.id !== current.id);
   const request = Object.values(S.requests).find(r => r.week === S.weekId && r.slot === slot && r.status === "open");
-  return { slot, date: slotDate(slot), plan, st, pk, mode, cook, current, backups, request, picking, blank };
+  const extras = (st.extras || []).filter(x => x && x.dish);
+  return { slot, date: slotDate(slot), plan, st, pk, mode, cook, current, backups, request, picking, blank, extras };
 }
 
 function noteText(n) {
@@ -424,10 +436,11 @@ function noteText(n) {
     if (n.picking) return n.picking === myKey() ? { title: "Your pick", sub: "Heart it in your picks for this week" } : { title: `${COOK[n.picking]}'s picking`, sub: "From their deck" };
     return { title: "Nothing yet", sub: "Pick from the recipe box or ask Pax" };
   }
-  if (n.mode === "flex") return { title: n.plan.label || "Free night", sub: n.plan.note || "Out, in, or leftovers" };
+  // A night moved from another day carries that day's label and note with it.
+  if (n.mode === "flex") return { title: n.st.label || n.plan.label || "Free night", sub: n.st.note ?? n.plan.note ?? "Out, in, or leftovers" };
   const planned = n.pk === n.mode;
-  const title = planned && n.plan.label ? n.plan.label : (n.mode === "order" ? "Ordering in" : "Eating out");
-  const sub = n.current && n.pk === "cook" ? n.current.dish + " is off the list" : (planned ? n.plan.note || "" : "");
+  const title = n.st.label || (planned && n.plan.label ? n.plan.label : (n.mode === "order" ? "Ordering in" : "Eating out"));
+  const sub = n.st.label ? n.st.note || "" : n.current && n.pk === "cook" ? n.current.dish + " is off the list" : (planned ? n.plan.note || "" : "");
   return { title, sub };
 }
 
@@ -643,7 +656,7 @@ function renderWeek() {
       ${isToday ? `<span class="washi" aria-hidden="true"></span>` : ""}
       <span class="date"><b>${isToday ? "TODAY" : DAY[slot].slice(0, 3).toUpperCase()}</b><strong>${dayNum(n.date)}</strong></span>
       <span class="thumb${n.mode === "out" || n.mode === "order" ? " ink" : n.mode === "cook" && n.current ? "" : " open"}">${thumb}</span>
-      <span class="what"><span class="name">${esc(title)}</span>${sub ? `<span class="meta">${esc(sub)}</span>` : ""}${chip}</span></button>`;
+      <span class="what"><span class="name">${esc(title)}</span>${sub ? `<span class="meta">${esc(sub)}</span>` : ""}${n.mode === "cook" && n.extras.length ? `<span class="meta plus">+ ${esc(n.extras.map(x => x.dish).join(", "))}</span>` : ""}${chip}</span></button>`;
   }
   return h + `</div>`;
 }
@@ -687,7 +700,7 @@ function renderOpen(n) {
     const link = safeLink(c.link);
     const hearted = !!S.box[recipeKey(c)];
     const cookTxt = n.cook ? (n.cook === myKey() ? "You're cooking" : `${COOK[n.cook]} cooks`) : "Whoever's home cooks";
-    body = `<div><h1 id="open-h">${esc(c.dish)}</h1><div class="src">${esc([c.source, c.minutes && c.minutes + " min", c.cuisine, c.own ? "your own" : c.fromBox && "from the tin", cookTxt].filter(Boolean).join(" · "))}</div></div>${seg}`;
+    body = `<div><h1 id="open-h">${esc(c.dish)}</h1><div class="src">${esc([c.source, c.minutes && c.minutes + " min", c.cuisine, c.own ? "your own" : c.fromBox && !c.movedFrom && "from the tin", cookTxt].filter(Boolean).join(" · "))}</div></div>${seg}`;
     if (c.protein || c.carb || c.veg) body += `<div class="pcv"><div><small>PROTEIN</small><span>${esc(c.protein || "–")}</span></div><div><small>CARB</small><span>${esc(c.carb || "–")}</span></div><div><small>VEG</small><span>${esc(c.veg || "–")}</span></div></div>`;
     if (link) body += `<a class="primary" href="${esc(link)}" target="_blank" rel="noopener">${c.source === "TikTok" || c.source === "Instagram" ? "Open on " + esc(c.source) : "Open recipe"} ${ICON.out}</a>`;
     if (c.pending) body += `<p class="say small">Saved from ${esc(c.source || "a link")}${c.savedBy ? " by " + esc(c.savedBy) : ""}. Pax fills in the details from the caption on its next run.</p>
@@ -705,10 +718,62 @@ function renderOpen(n) {
         <button class="ghost" data-act="heart" data-slot="${n.slot}" aria-pressed="${hearted}" ${dis}>${hearted ? ICON.heart + " In the tin" : ICON.heartLine + " Save to tin"}</button>
         ${c.own ? "" : `<button class="ghost danger" data-act="ui" data-slot="${n.slot}" data-v="reject" ${dis}>Reject</button>`}</div>`;
     }
+    body += renderExtras(n, dis, ui);
     if ((c.ingredients || []).length) receipt = `<div class="receipt" aria-label="What goes in it"><div class="rh k"><span>What goes in it</span><span>${c.ingredients.length}${c.own ? "" : " · amounts on the recipe"}</span></div><ul>${c.ingredients.map(i => `<li><span>${esc(i)}</span><small>${S.staples.map(norm).includes(norm(i)) ? "Have it" : esc({ frozen: "Freezer", dairy: "Fridge", pantry: "Pantry", produce: "Produce" }[shelfOf(i)])}</small></li>`).join("")}</ul></div>`;
     if (n.st.by && (n.st.current || n.st.boxPick || (n.st.rejected || []).length || n.st.cook)) receipt += `<p class="say small" data-by="${esc(n.st.by)}">Last changed by <span class="name">someone</span>.</p>`;
   }
+  if (!editing && !(n.picking && !c)) body += renderMove(n, dis, ui);
   return `<section aria-labelledby="open-h">${hero}<div class="night">${body}${receipt}</div></section>`;
+}
+
+const COURSES = ["Starter", "Side", "Dessert"];
+// Starters, sides and desserts alongside a night's main dish. Their ingredients go on the list too.
+function renderExtras(n, dis, ui) {
+  const tin = Object.entries(S.box).filter(([k, b]) => !S.rejects[k] && !b.pending && b.dish);
+  const rows = n.extras.map((x, i) => {
+    const link = safeLink(x.link);
+    return `<div class="rec"><div class="t"><small class="k">${esc(x.course || "Side")}</small>${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(x.dish)}</a>` : `<b>${esc(x.dish)}</b>`}<small>${esc([(x.ingredients || []).length ? (x.ingredients.length + " ingredients on the list") : "", x.minutes && x.minutes + " min"].filter(Boolean).join(" · "))}</small></div>
+      <button class="sq" data-act="extradel" data-slot="${n.slot}" data-i="${i}" aria-label="Take ${esc(x.dish)} off" ${dis}>${ICON.x}</button></div>`;
+  }).join("");
+  const form = ui.mode === "extra" ? `<form class="ownform" id="extra-form" data-slot="${n.slot}">
+      <div class="seg" role="radiogroup" aria-label="Course">${COURSES.map((c, i) => `<label><input type="radio" name="course" value="${c}" ${i === 1 ? "checked" : ""}> ${c}</label>`).join("")}</div>
+      ${tin.length ? `<label>From the recipe tin<select id="extra-tin" ${dis}><option value="">Pick one, or type below</option>${tin.map(([k, b]) => `<option value="${esc(k)}">${esc(b.dish)}</option>`).join("")}</select></label>` : ""}
+      <label>Or name it<input type="text" id="extra-dish" placeholder="e.g. garlic naan, cucumber raita" ${dis}></label>
+      <label>What goes in it <small>Optional. It goes on the list.</small><input type="text" id="extra-ing" placeholder="cucumber, yogurt, mint" ${dis}></label>
+      <label>Link <small>Optional</small><input type="url" id="extra-link" placeholder="https://…" ${dis}></label>
+      <button class="primary" ${dis}>Add it ${ICON.arrow}</button>
+      <div class="btns"><button type="button" class="ghost" data-act="ui" data-slot="${n.slot}" data-v="">Cancel</button></div></form>`
+    : `<button class="ghost" data-act="ui" data-slot="${n.slot}" data-v="extra" ${dis}>${ICON.plus} Add a starter, side or dessert</button>`;
+  return `<section class="extras"><div class="k">Also on the table</div>${rows ? `<div class="list">${rows}</div>` : ""}${form}</section>`;
+}
+
+// Move a night to another day: the two swap, dish, sides, cook and all. Nights still being picked stay put.
+function renderMove(n, dis, ui) {
+  if (ui.mode !== "move") return `<div class="btns"><button class="ghost" data-act="ui" data-slot="${n.slot}" data-v="move" ${dis}>Move to another day</button></div>`;
+  return `<div class="movebox"><div class="k">Swap ${esc(DAY[n.slot])} with</div><div class="nights7">${SLOTS.map(sl => {
+      const o = nightView(sl), stuck = sl === n.slot || !canMove(o);
+      return `<button data-act="moveto" data-slot="${n.slot}" data-v="${sl}" ${stuck || dis ? "disabled" : ""}>${DAY[sl].slice(0, 3)}<br>${dayNum(o.date)}</button>`;
+    }).join("")}</div><p class="say small">Everything swaps: the dish, sides, who's cooking, and nights out or ordering in. Nights still being picked can't move until they're picked.</p>
+    <div class="btns"><button class="ghost" data-act="ui" data-slot="${n.slot}" data-v="">Cancel</button></div></div>`;
+}
+const canMove = v => !(v.picking && !v.current);
+// What a night is, written as overrides another day can take on.
+function nightAs(v, target) {
+  const card = v.current ? { ...v.current, movedFrom: v.slot } : null;
+  if (card) { delete card.fromBox; delete card.auto; }
+  const t = noteText(v);
+  return { ...(S.nights[target] || {}), current: null,
+    flag: v.mode, cook: v.cook || null, extras: v.extras,
+    boxPick: v.mode !== "cook" ? null : card || { id: "blank", blank: true, own: true, dish: "" },
+    label: v.mode !== "cook" ? t.title : null, note: v.mode !== "cook" ? t.sub : null };
+}
+async function moveNight(from, to) {
+  if (from === to) return;
+  const a = nightView(from), b = nightView(to);
+  if (!canMove(a) || !canMove(b)) { toast("Nights still being picked can't move until they're picked."); return; }
+  const na = nightAs(b, from), nb = nightAs(a, to);
+  S.focus = null; S.ui = {};
+  await write(async () => { await saveNight(from, na); await saveNight(to, nb); }, `Swapped ${DAY[from]} and ${DAY[to]}.`);
 }
 
 function renderBoxPicker(n, dis, compact) {
@@ -743,11 +808,11 @@ function buildList() {
   const map = new Map();
   for (const slot of SLOTS) {
     const n = nightView(slot);
-    if (n.mode !== "cook" || !n.current) continue;
-    for (const raw of n.current.ingredients || []) {
+    if (n.mode !== "cook") continue;
+    for (const dish of [n.current, ...n.extras].filter(Boolean)) for (const raw of dish.ingredients || []) {
       const k = norm(raw); if (!k) continue;
       if (!map.has(k)) map.set(k, { key: slug(k), name: raw.trim(), dishes: [] });
-      map.get(k).dishes.push(DAY[slot].slice(0, 3) + ": " + n.current.dish);
+      map.get(k).dishes.push(DAY[slot].slice(0, 3) + ": " + dish.dish);
     }
   }
   const staples = new Set(S.staples.map(norm));
@@ -1087,7 +1152,7 @@ const handlers = {
     // Back to cooking clears the flag when the plan already says cook; otherwise it overrides a planned night out.
     const v = d.v === "cook" ? (n.pk === "cook" ? null : "cook") : d.v;
     const msg = d.v === "order" ? "Ordering in. Its ingredients are off the list." : d.v === "out" ? "Eating out. Its ingredients are off the list." : "Back to cooking.";
-    write(() => saveNight(d.slot, { flag: v }), msg);
+    write(() => saveNight(d.slot, { flag: v, label: null, note: null }), msg);
   },
   heart: d => toggleBox(nightView(d.slot).current),
   heartrec: d => { if (S.tin.card === d.key && S.box[d.key]) S.tin = { ...S.tin, card: null, picking: false }; toggleBox(S.box[d.key] || allPlanned().find(r => recipeKey(r) === d.key)); },
@@ -1141,6 +1206,8 @@ const handlers = {
     S.picks = { ...S.picks, [w]: { ...(S.picks[w] || {}), [me]: fresh } }; render();
     write(() => S.db.doc(`decks/${w}/picks/${me}`).set({ ...fresh, ...stamp() }));
   },
+  moveto: d => moveNight(d.slot, d.v),
+  extradel: d => { const n = nightView(d.slot); const extras = n.extras.filter((_, i) => i !== Number(d.i)); write(() => saveNight(d.slot, { extras }), "Taken off."); },
   ownclear: d => write(() => { S.ui = {}; return saveNight(d.slot, { boxPick: null }); }, "Back to the plan."),
   unstaple: d => saveStaples(S.staples.filter(s => norm(s) !== norm(d.name))),
 };
@@ -1228,6 +1295,22 @@ document.addEventListener("submit", e => {
     ingredients: ing, tweak: val("own-note"), by: S.myName };
   write(() => { S.ui = {}; return saveNight(slot, { boxPick: card, flag: "cook" }); }, `${dish} is on for ${DAY[slot]}.`);
 });
+document.addEventListener("submit", e => {
+  if (e.target.id !== "extra-form") return;
+  e.preventDefault();
+  const slot = e.target.dataset.slot, f = e.target, val = id => (document.getElementById(id) || {}).value || "";
+  const course = (f.querySelector("[name=course]:checked") || {}).value || "Side";
+  const fromTin = val("extra-tin") && S.box[val("extra-tin")];
+  const dish = val("extra-dish").trim() || (fromTin && fromTin.dish) || "";
+  if (!dish) return toast("Pick one from the tin or give it a name.");
+  const link = val("extra-link").trim() || (fromTin && fromTin.link) || "";
+  if (link && !safeLink(link)) return toast("That link needs to start with https://");
+  const typed = val("extra-ing").split(/[\n,]+/).map(x => x.trim()).filter(Boolean);
+  const x = { ...(fromTin && !val("extra-dish").trim() ? fromTin : {}), id: "extra-" + Date.now().toString(36), course, dish, link,
+    ingredients: typed.length ? typed : (fromTin && !val("extra-dish").trim() ? fromTin.ingredients || [] : []), by: S.myName };
+  delete x.at;
+  write(() => { S.ui = {}; return saveNight(slot, { extras: [...nightView(slot).extras, x] }); }, `${dish} added.`);
+});
 document.addEventListener("toggle", e => { if (e.target.id === "staples-box") S.staplesOpen = e.target.open; if (e.target.id === "add-box") S.addOpen = e.target.open; if (e.target.id === "shared-box") S.sharedOpen = e.target.open; }, true);
 document.addEventListener("submit", e => {
   if (e.target.id !== "staple-form") return;
@@ -1248,6 +1331,55 @@ function selectWeek(id) {
   render();
 }
 function onErr(e) { console.error(e); }
+
+/* ---------- drag days around the week ---------- */
+// Press and hold a day, then drag it onto another day to swap them. A quick tap still opens the night.
+let dayDrag = null;
+document.addEventListener("pointerdown", e => {
+  const row = e.target.closest(".cal .day[data-slot]");
+  if (!row || !S.canWrite || e.button > 0) return;
+  const v = nightView(row.dataset.slot);
+  dayDrag = { row, slot: row.dataset.slot, x: e.clientX, y: e.clientY, id: e.pointerId, live: false, ok: canMove(v),
+    timer: setTimeout(() => liftDay(e.clientX, e.clientY), 380) };
+});
+function liftDay(x, y) {
+  const d = dayDrag; if (!d) return;
+  if (!d.ok) { toast("Nights still being picked can't move until they're picked."); dayDrag = null; return; }
+  d.live = true;
+  const r = d.row.getBoundingClientRect();
+  d.dx = x - r.left; d.dy = y - r.top;
+  d.ghost = d.row.cloneNode(true); d.ghost.classList.remove("past", "today"); d.ghost.classList.add("drag-ghost"); d.ghost.removeAttribute("data-act");
+  d.ghost.querySelectorAll(".washi").forEach(x => x.remove());
+  d.ghost.style.width = r.width + "px"; d.ghost.style.left = r.left + "px"; d.ghost.style.top = r.top + "px";
+  document.body.appendChild(d.ghost); d.row.classList.add("lifting"); document.body.classList.add("dragging");
+}
+function dayUnder(x, y) { const el = document.elementFromPoint(x, y); const row = el && el.closest(".cal .day[data-slot]"); return row && row.dataset.slot !== dayDrag.slot ? row : null; }
+document.addEventListener("pointermove", e => {
+  const d = dayDrag; if (!d || e.pointerId !== d.id) return;
+  if (!d.live) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) { clearTimeout(d.timer); dayDrag = null; } return; }
+  d.ghost.style.left = (e.clientX - d.dx) + "px"; d.ghost.style.top = (e.clientY - d.dy) + "px";
+  const over = dayUnder(e.clientX, e.clientY);
+  if (over !== d.over) { if (d.over) d.over.classList.remove("drop-target"); if (over) over.classList.add("drop-target"); d.over = over; }
+  if (e.clientY < 70) scrollBy(0, -12); else if (e.clientY > innerHeight - 110) scrollBy(0, 12);
+});
+function dropDay(e) {
+  const d = dayDrag; if (!d || (e && e.pointerId !== d.id)) return;
+  clearTimeout(d.timer); dayDrag = null;
+  if (!d.live) return;
+  d.ghost.remove(); d.row.classList.remove("lifting"); document.body.classList.remove("dragging");
+  if (d.over) d.over.classList.remove("drop-target");
+  // The tap that ends a drag mustn't also open the night.
+  const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
+  addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => removeEventListener("click", swallow, { capture: true }), 400);
+  const to = e && e.type === "pointerup" && d.over ? d.over.dataset.slot : null;
+  if (to) moveNight(d.slot, to);
+}
+document.addEventListener("pointerup", dropDay);
+document.addEventListener("pointercancel", dropDay);
+// While a day is lifted, a finger moving mustn't scroll the page (iOS only listens to touchmove for this).
+document.addEventListener("touchmove", e => { if (dayDrag && dayDrag.live) e.preventDefault(); }, { passive: false });
+document.addEventListener("contextmenu", e => { if (e.target.closest(".cal .day")) e.preventDefault(); });
 
 /* ---------- households ---------- */
 // Each phone signs itself in anonymously; an invite link (…/#join=<code>) puts it in a household, and
