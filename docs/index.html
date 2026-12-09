@@ -726,24 +726,23 @@ function renderOpen(n) {
   return `<section aria-labelledby="open-h">${hero}<div class="night">${body}${receipt}</div></section>`;
 }
 
-const COURSES = ["Starter", "Side", "Dessert"];
-// Starters, sides and desserts alongside a night's main dish. Their ingredients go on the list too.
+// More recipes on the same night, as many as you like. Their ingredients go on the list too.
 function renderExtras(n, dis, ui) {
   const tin = Object.entries(S.box).filter(([k, b]) => !S.rejects[k] && !b.pending && b.dish);
   const rows = n.extras.map((x, i) => {
     const link = safeLink(x.link);
-    return `<div class="rec"><div class="t"><small class="k">${esc(x.course || "Side")}</small>${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(x.dish)}</a>` : `<b>${esc(x.dish)}</b>`}<small>${esc([(x.ingredients || []).length ? (x.ingredients.length + " ingredients on the list") : "", x.minutes && x.minutes + " min"].filter(Boolean).join(" · "))}</small></div>
+    const note = x.pending ? `Saved from ${x.source || "a link"}${x.savedBy ? " by " + x.savedBy : ""}. Pax fills in the details soon.` : [(x.ingredients || []).length ? (x.ingredients.length + " ingredients on the list") : "", x.minutes && x.minutes + " min"].filter(Boolean).join(" · ");
+    return `<div class="rec"><div class="t">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(x.dish)}</a>` : `<b>${esc(x.dish)}</b>`}<small>${esc(note)}</small></div>
       <button class="sq" data-act="extradel" data-slot="${n.slot}" data-i="${i}" aria-label="Take ${esc(x.dish)} off" ${dis}>${ICON.x}</button></div>`;
   }).join("");
   const form = ui.mode === "extra" ? `<form class="ownform" id="extra-form" data-slot="${n.slot}">
-      <div class="seg" role="radiogroup" aria-label="Course">${COURSES.map((c, i) => `<label><input type="radio" name="course" value="${c}" ${i === 1 ? "checked" : ""}> ${c}</label>`).join("")}</div>
       ${tin.length ? `<label>From the recipe tin<select id="extra-tin" ${dis}><option value="">Pick one, or type below</option>${tin.map(([k, b]) => `<option value="${esc(k)}">${esc(b.dish)}</option>`).join("")}</select></label>` : ""}
-      <label>Or name it<input type="text" id="extra-dish" placeholder="e.g. garlic naan, cucumber raita" ${dis}></label>
+      <label>Or name it<input type="text" id="extra-dish" placeholder="e.g. garlic naan, or a second main" ${dis}></label>
       <label>What goes in it <small>Optional. It goes on the list.</small><input type="text" id="extra-ing" placeholder="cucumber, yogurt, mint" ${dis}></label>
       <label>Link <small>Optional</small><input type="url" id="extra-link" placeholder="https://…" ${dis}></label>
       <button class="primary" ${dis}>Add it ${ICON.arrow}</button>
       <div class="btns"><button type="button" class="ghost" data-act="ui" data-slot="${n.slot}" data-v="">Cancel</button></div></form>`
-    : `<button class="ghost" data-act="ui" data-slot="${n.slot}" data-v="extra" ${dis}>${ICON.plus} Add a starter, side or dessert</button>`;
+    : `<button class="ghost" data-act="ui" data-slot="${n.slot}" data-v="extra" ${dis}>${ICON.plus} Add another recipe</button>`;
   return `<section class="extras"><div class="k">Also on the table</div>${rows ? `<div class="list">${rows}</div>` : ""}${form}</section>`;
 }
 
@@ -1299,14 +1298,13 @@ document.addEventListener("submit", e => {
   if (e.target.id !== "extra-form") return;
   e.preventDefault();
   const slot = e.target.dataset.slot, f = e.target, val = id => (document.getElementById(id) || {}).value || "";
-  const course = (f.querySelector("[name=course]:checked") || {}).value || "Side";
   const fromTin = val("extra-tin") && S.box[val("extra-tin")];
   const dish = val("extra-dish").trim() || (fromTin && fromTin.dish) || "";
   if (!dish) return toast("Pick one from the tin or give it a name.");
   const link = val("extra-link").trim() || (fromTin && fromTin.link) || "";
   if (link && !safeLink(link)) return toast("That link needs to start with https://");
   const typed = val("extra-ing").split(/[\n,]+/).map(x => x.trim()).filter(Boolean);
-  const x = { ...(fromTin && !val("extra-dish").trim() ? fromTin : {}), id: "extra-" + Date.now().toString(36), course, dish, link,
+  const x = { ...(fromTin && !val("extra-dish").trim() ? fromTin : {}), id: "extra-" + Date.now().toString(36), dish, link,
     ingredients: typed.length ? typed : (fromTin && !val("extra-dish").trim() ? fromTin.ingredients || [] : []), by: S.myName };
   delete x.at;
   write(() => { S.ui = {}; return saveNight(slot, { extras: [...nightView(slot).extras, x] }); }, `${dish} added.`);

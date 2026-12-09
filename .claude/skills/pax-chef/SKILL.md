@@ -70,7 +70,7 @@ python3 tools/paxdb.py merge requests/<id> patch.json   # close a request
 Everything either of them changes in the app is there the moment they change it:
 
 - `weeks` - past plans. The last 4 weeks' options are off limits for picks.
-- `weeks/<week>/nights` - what they actually did each night: `current` (the option they swapped to), `rejected` (option ids), `boxPick`, `cook`, `flag` ("order", "out", or "cook" to override a planned night out). Also `extras`: starters, sides and desserts they added next to the main dish (`course`, `dish`, `ingredients`); keep them and put their ingredients in that week's `shelves`. A night they moved to another day carries `flag`, `boxPick` (with `movedFrom`), `cook`, `extras` and, for nights out, `label` and `note`; treat it like any night they changed and leave it be.
+- `weeks/<week>/nights` - what they actually did each night: `current` (the option they swapped to), `rejected` (option ids), `boxPick`, `cook`, `flag` ("order", "out", or "cook" to override a planned night out). Also `extras`: more recipes on the same night, next to the main dish (a second main, a side, anything; no labels, no limit), each a normal card; keep them and put their ingredients in that week's `shelves`. A night they moved to another day carries `flag`, `boxPick` (with `movedFrom`), `cook`, `extras` and, for nights out, `label` and `note`; treat it like any night they changed and leave it be.
 - `rejects` - dishes either of them rejected. Never suggest one again.
 - `box` - their recipe tin (saved favorites, shown as index cards in the Recipes tab). These can come from any site, not just the approved sources, because they chose them. Treat them like any other recipe, but they make good backups, and give each one a `cuisine` so it lands behind the right divider.
 - `requests` with `status` "open" - nights where they ran out of options and asked for more.
@@ -154,13 +154,13 @@ Next to each week document, write `decks/<Monday>`. A deck is there for them to 
 
 Each household saves TikTok and Instagram recipes from the iPhone share sheet ("Add to Pax"; the Shortcut's `token` decides which household it lands in). Each one lands as a card with `pending: true`, either as a night's `boxPick` (in `weeks/<week>/nights/<day>`) or in `box/<key>`, with only `link`, `source` and `savedBy` (and sometimes a `dish` name they typed). Every time you run, fill them in:
 
-1. Find them: `list` every week's `nights` and `list box`, and pick out cards with `pending: true`.
+1. Find them: `list` every week's `nights` and `list box`, and pick out cards with `pending: true`. On a night, look in `boxPick` and in every card in `extras`: sharing to a night that already has a dish puts the new recipe in `extras`.
 2. Read the caption, not the comments.
    - Run `python3 tools/caption.py <link>`. It follows TikTok short links, reads the caption from oEmbed or, for photo posts, from the page, and prints `{url, author, caption}`.
    - Instagram usually hides captions (and may be blocked by the network settings). If the caption comes back empty, keep the card pending, tell them in one line, and leave the link and any name they typed alone.
    - If the caption points to a blog ("recipe on my site"), follow it and use that.
 3. Fill the card: `dish` (keep the name they typed if they gave one; otherwise a real dish name, in Title Case, from the caption: "Your new fave Korean side dish… broccoli, sesame oil" is "Korean Sesame Broccoli (Banchan)", not the caption's first line), `author` ("@recipeswithamy"), `cuisine`, `minutes`, `image` (the post's `og:image` when the page has one), `protein`, `carb`, `veg`, `ingredients` (shopper's names, matching `staples/list` spellings), and a short `tweak`. Use the tweak for what's missing (no protein or veg: suggest one), and flag meat, beef or main-ingredient bell pepper plainly ("Has chicken; swap in white beans"). Don't drop the card.
-4. Set `pending` to false and `merge` the night (send the whole `boxPick`) or `set` the box card. For a night, also `merge` its ingredients into that week's `shelves` map. The same link can sit in the tin and on several nights as separate copies (the app renames them all together); fill in every copy with the same `link`, not just the first one you find.
+4. Set `pending` to false and `merge` the night (send the whole `boxPick`, or for one in `extras` the whole `extras` list, since lists are replaced, not merged) or `set` the box card. For a night, also `merge` its ingredients into that week's `shelves` map. The same link can sit in the tin and on several nights as separate copies (the app renames them all together); fill in every copy with the same `link`, not just the first one you find.
 5. Don't paste the recipe's steps onto the card. The link is the recipe.
 
 ## Grocery hauls (DoorDash)
