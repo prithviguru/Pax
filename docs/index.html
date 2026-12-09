@@ -728,7 +728,8 @@ function renderOpen(n) {
 
 // More recipes on the same night, as many as you like. Their ingredients go on the list too.
 function renderExtras(n, dis, ui) {
-  const tin = Object.entries(S.box).filter(([k, b]) => !S.rejects[k] && !b.pending && b.dish);
+  // Recipes saved from the Shortcut count too, even before Pax has filled in their details.
+  const tin = Object.entries(S.box).filter(([k, b]) => !S.rejects[k] && b.dish);
   const rows = n.extras.map((x, i) => {
     const link = safeLink(x.link);
     const note = x.pending ? `Saved from ${x.source || "a link"}${x.savedBy ? " by " + x.savedBy : ""}. Pax fills in the details soon.` : [(x.ingredients || []).length ? (x.ingredients.length + " ingredients on the list") : "", x.minutes && x.minutes + " min"].filter(Boolean).join(" · ");
@@ -776,7 +777,7 @@ async function moveNight(from, to) {
 }
 
 function renderBoxPicker(n, dis, compact) {
-  const items = Object.values(S.box).filter(b => !S.rejects[recipeKey(b)] && !b.pending);
+  const items = Object.values(S.box).filter(b => !S.rejects[recipeKey(b)] && b.dish);
   if (!items.length) return compact ? "" : `<p class="say small">The recipe tin is empty. Save a dinner you loved and it shows up here.</p>`;
   return `<details ${compact ? "" : "open"}><summary>${n.mode === "flex" ? "Cook something from the tin" : "From the recipe tin"}</summary><div class="options">${items.map(b =>
     `<button class="option" data-act="boxpick" data-slot="${n.slot}" data-key="${esc(recipeKey(b))}" ${dis}><b>${esc(b.dish)}</b><span>${esc([b.source, b.minutes && b.minutes + " min", b.protein].filter(Boolean).join(" · "))}</span></button>`).join("")}</div></details>`;
