@@ -267,6 +267,12 @@ form.stack, .ownform { display: grid; gap: 10px; }
 .howto .linkbox { margin: 6px 0; font-size: 12px; }
 .howto .ghost { margin-bottom: 6px; }
 /* Moving days and extra dishes */
+/* Grip lines at the top and bottom of each day say it can be dragged; days that can't move have none. */
+.cal .day::before, .cal .day::after { content: ""; position: absolute; left: 50%; width: 28px; height: 3px; margin-left: -14px; background: var(--hair); pointer-events: none; }
+.cal .day::before { top: 5px; }
+.cal .day::after { bottom: 5px; }
+.cal .day.fixed::before, .cal .day.fixed::after { display: none; }
+.drag-ghost::before, .drag-ghost::after { background: var(--ink) !important; }
 .cal .day { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .day.lifting { opacity: .3; }
 .day.drop-target { outline: 2px dashed var(--ink); outline-offset: -2px; background: var(--cream); }
@@ -652,7 +658,7 @@ function renderWeek() {
       thumb = OFF_ICON[n.mode] || OFF_ICON.flex;
       chip = `<span class="chip">${n.mode === "order" ? "ORDERING IN" : n.mode === "out" ? "EATING OUT" : "FREE NIGHT"}</span>`;
     }
-    h += `<button class="day${isToday ? " today" : n.date < t ? " past" : ""}" data-act="focus" data-slot="${slot}" aria-label="${esc(label)}">
+    h += `<button class="day${isToday ? " today" : n.date < t ? " past" : ""}${canMove(n) ? "" : " fixed"}" data-act="focus" data-slot="${slot}" aria-label="${esc(label)}">
       ${isToday ? `<span class="washi" aria-hidden="true"></span>` : ""}
       <span class="date"><b>${isToday ? "TODAY" : DAY[slot].slice(0, 3).toUpperCase()}</b><strong>${dayNum(n.date)}</strong></span>
       <span class="thumb${n.mode === "out" || n.mode === "order" ? " ink" : n.mode === "cook" && n.current ? "" : " open"}">${thumb}</span>
@@ -1340,6 +1346,10 @@ document.addEventListener("pointerdown", e => {
   const v = nightView(row.dataset.slot);
   dayDrag = { row, slot: row.dataset.slot, x: e.clientX, y: e.clientY, id: e.pointerId, live: false, ok: canMove(v),
     timer: setTimeout(() => liftDay(e.clientX, e.clientY), 380) };
+  // On the grip lines (top or bottom middle of the day), pick it up straight away.
+  const r = row.getBoundingClientRect();
+  const onGrip = Math.abs(e.clientX - (r.left + r.width / 2)) < 44 && (e.clientY - r.top < 18 || r.bottom - e.clientY < 18);
+  if (onGrip && dayDrag.ok) { clearTimeout(dayDrag.timer); e.preventDefault(); liftDay(e.clientX, e.clientY); }
 });
 function liftDay(x, y) {
   const d = dayDrag; if (!d) return;
