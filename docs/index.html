@@ -268,6 +268,7 @@ form.stack, .ownform { display: grid; gap: 10px; }
 .howto .ghost { margin-bottom: 6px; }
 /* Moving days and extra dishes */
 /* Grip lines at the top and bottom of each day say it can be dragged; days that can't move have none. */
+.extras .rec .mk { flex: none; align-self: center; height: 36px; padding: 0 10px; margin-right: 6px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 .cal .day::before, .cal .day::after { content: ""; position: absolute; left: 50%; width: 28px; height: 3px; margin-left: -14px; background: var(--hair); pointer-events: none; }
 .cal .day::before { top: 5px; }
 .cal .day::after { bottom: 5px; }
@@ -740,6 +741,7 @@ function renderExtras(n, dis, ui) {
     const link = safeLink(x.link);
     const note = x.pending ? `Saved from ${x.source || "a link"}${x.savedBy ? " by " + x.savedBy : ""}. Pax fills in the details soon.` : [(x.ingredients || []).length ? (x.ingredients.length + " ingredients on the list") : "", x.minutes && x.minutes + " min"].filter(Boolean).join(" · ");
     return `<div class="rec"><div class="t">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(x.dish)}</a>` : `<b>${esc(x.dish)}</b>`}<small>${esc(note)}</small></div>
+      <button class="mk" data-act="extramain" data-slot="${n.slot}" data-i="${i}" aria-label="Make ${esc(x.dish)} the main dish" ${dis}>Make main</button>
       <button class="sq" data-act="extradel" data-slot="${n.slot}" data-i="${i}" aria-label="Take ${esc(x.dish)} off" ${dis}>${ICON.x}</button></div>`;
   }).join("");
   const form = ui.mode === "extra" ? `<form class="ownform" id="extra-form" data-slot="${n.slot}">
@@ -1213,6 +1215,13 @@ const handlers = {
     write(() => S.db.doc(`decks/${w}/picks/${me}`).set({ ...fresh, ...stamp() }));
   },
   moveto: d => moveNight(d.slot, d.v),
+  // Swap an extra recipe with the night's main dish. The old main stays on the night as an extra, so nothing is lost; ✕ takes it off.
+  extramain: d => {
+    const n = nightView(d.slot), i = Number(d.i), x = n.extras[i]; if (!x) return;
+    const extras = n.extras.filter((_, j) => j !== i);
+    if (n.current) { const old = { ...n.current }; delete old.fromBox; delete old.auto; extras.unshift(old); }
+    write(() => saveNight(d.slot, { boxPick: x, extras, flag: "cook" }), `${x.dish} is the main dish now.`);
+  },
   extradel: d => { const n = nightView(d.slot); const extras = n.extras.filter((_, i) => i !== Number(d.i)); write(() => saveNight(d.slot, { extras }), "Taken off."); },
   ownclear: d => write(() => { S.ui = {}; return saveNight(d.slot, { boxPick: null }); }, "Back to the plan."),
   unstaple: d => saveStaples(S.staples.filter(s => norm(s) !== norm(d.name))),
